@@ -7,6 +7,7 @@
         PUBLIC	OSWRCH
         PUBLIC	OSLINE
         PUBLIC	OSSAVE
+        PUBLIC OS_WRITE_BLOCK
         PUBLIC	OSLOAD_SIZE
         PUBLIC	OSLOAD
         PUBLIC	OSOPEN
@@ -261,6 +262,10 @@ KEY_ESCAPE:
         pop hl
         pop de
         pop bc
+TAKE_ESCAPE:
+        ; Consume the event before handing control to a BASIC error trap.
+        xor a
+        ld (ESC_PENDING), a
         jp ESCAPE
 
 ; Mode changes preserve the interpreter's main register pairs.
@@ -759,13 +764,18 @@ OSSAVE:
         or a
         jp m, SHOW_ERROR_NEG
         ld h, a
-        ld (FILE_REMAIN), bc
-        ld l, 1                 ; Zeal write syscall
-        call FILE_TRANSFER
+        call OS_WRITE_BLOCK
         call FILE_CLOSE
         or a
         jr nz, SHOW_ERROR
         ret
+
+; Write BC bytes at DE on existing channel H. On transfer error close H.
+OS_WRITE_BLOCK:
+        ld (FILE_REMAIN), bc
+        ld l, 1
+        jr FILE_TRANSFER
+
 CLOSE_ERROR:
         ; Keep the original failure even when cleanup fails too.
         push af
@@ -969,7 +979,7 @@ LTRAP:
         pop hl
         pop de
         pop bc
-        jp nz, ESCAPE
+        jp nz, TAKE_ESCAPE
         ret
 
 ;TRAP - Service keyboard/interrupts every 20 statements or loop iterations.
