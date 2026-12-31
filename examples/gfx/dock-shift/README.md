@@ -8,6 +8,10 @@ time. If a crate gets stuck, undo the pushes that trapped it or restart the room
 
 ## Play on Zeal
 
+For a single-file game, use [the packed edition](dock-pack.md) and run
+`./bbcbasic.bin dock-pack.bbc`. The instructions below use the disk edition
+with separate, editable assets.
+
 Use a ZVB 1.x with ZealOS and the current BBC BASIC port. Copy this folder to
 one directory on the Zeal drive, alongside `bbcbasic.bin` from the BASIC
 build. In ZShell, change to that directory and start BASIC. For example, if

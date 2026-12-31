@@ -74,6 +74,9 @@ Command-line filename autorun still expects a tokenized program; `LOAD$` is an
 interactive command. See [examples/gfx](examples/gfx/README.md) for source files
 and ready-to-load tokenized copies.
 
+Use the [asset packer](tools/packer.md) to embed a binary asset as
+`DATA` in a new tokenized program and read it with `RESTORE` and `READ`.
+
 ## Keyboard and ZShell
 
 BASIC selects cooked, blocking keyboard input for its command prompt and INPUT,
