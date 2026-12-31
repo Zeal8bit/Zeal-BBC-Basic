@@ -61,3 +61,9 @@ the reserved console font tiles rather than uploading custom tile artwork.
 
 See the [mode reference](../../docs/video-modes.md) for supported modes, palette
 conventions and the differences from BBC Micro displays.
+
+[Dock Shift](dock-shift/README.md) is a two-room crate pusher that loads
+editable sprite, tilemap, sound and font assets from the Zeal editor suite.
+The packaged `dock.bbc` runs directly. After editing and loading `dock.bas`,
+use `SAVE "dock-new.bbc"` to save a new tokenized copy. Map error coordinates
+start at zero in the top-left cell, as in the Tilemap Editor.
