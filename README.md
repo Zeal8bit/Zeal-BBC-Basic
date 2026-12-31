@@ -28,7 +28,7 @@ and trailing spaces and tabs are accepted. Empty commands and `*|` comments
 return to BASIC. Other commands, including the original CP/M disk commands,
 raise trappable error 254, `Bad command`.
 
-## Loading programs
+## Loading and saving programs
 
 `LOAD` reads tokenized BASIC programs. The Zeal extension `LOAD$` reads a numbered
 ASCII source file and tokenizes each line as it is read:
@@ -42,6 +42,17 @@ The filename extension does not matter: `LOAD$ "H:/something.bbcbas"` works too.
 The filename may be any BASIC string expression. Importing stores the program;
 it does not execute its statements. Use `RUN` afterwards, or `LIST` to inspect it.
 `SAVE "H:/bounce.bbc"` saves the imported program in the normal tokenized format.
+Use `SAVE$ "H:/bounce.bas"` to export the current program as a numbered text
+listing. The filename can be any BASIC string expression. Export uses LF line
+endings and is independent of `LISTO` and the screen width. Load the result with
+`LOAD$` to edit it again in BASIC.
+
+`SAVE$` opens the output for replacement. If Escape, a write error, or a line
+that cannot be re-imported unchanged interrupts export, the file may contain
+only the lines written so far. This includes leading indentation stored in a
+tokenized line because `LOAD$` strips it. Use a fresh filename on HostFS, where
+an overwrite can fail after truncation. Keep the space in `SAVE $A%` when using
+string indirection with the binary `SAVE` command.
 
 Source files must contain nonempty numbered statements with unique, ascending
 line numbers from 1 to 65535. Blank lines are ignored. LF, CRLF and CR endings,

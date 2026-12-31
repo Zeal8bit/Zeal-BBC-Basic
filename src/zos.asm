@@ -7,6 +7,7 @@
         PUBLIC	OSWRCH
         PUBLIC	OSLINE
         PUBLIC	OSSAVE
+        PUBLIC OS_WRITE_BLOCK
         PUBLIC	OSLOAD_SIZE
         PUBLIC	OSLOAD
         PUBLIC	OSOPEN
@@ -763,13 +764,18 @@ OSSAVE:
         or a
         jp m, SHOW_ERROR_NEG
         ld h, a
-        ld (FILE_REMAIN), bc
-        ld l, 1                 ; Zeal write syscall
-        call FILE_TRANSFER
+        call OS_WRITE_BLOCK
         call FILE_CLOSE
         or a
         jr nz, SHOW_ERROR
         ret
+
+; Write BC bytes at DE on existing channel H. On transfer error close H.
+OS_WRITE_BLOCK:
+        ld (FILE_REMAIN), bc
+        ld l, 1
+        jr FILE_TRANSFER
+
 CLOSE_ERROR:
         ; Keep the original failure even when cleanup fails too.
         push af

@@ -806,6 +806,131 @@ static void test_text_import(void) {
     CHECK(!basic_error); CHECK(cpu.pc==stop_pc); CHECK(!strcmp(opened_name,"anything.bbcbas"));
     CHECK(memory[symbol("USER")]==5); CHECK(memory[symbol("USER")+1]==10);
 }
+static void text_export_command(const uint8_t *command, unsigned command_size,
+                                const uint8_t *program, unsigned program_size) {
+    reset("XEQ"); program_error_location();
+    unsigned page = symbol("USER");
+    memcpy(memory + page, program, program_size);
+    memory[symbol("TOP")] = (page + program_size) & 255;
+    memory[symbol("TOP") + 1] = (page + program_size) >> 8;
+    memcpy(memory + 0xf200, command, command_size);
+    memory[0xf200 + command_size] = 10;
+    cpu.iy = 0xf200;
+    stop_pc = symbol("WARM");
+}
+static void test_text_export(void) {
+    const char text[] = "5 GOTO 65535\n10 REM tab\tend\n"
+                        "20 FOR I%=1 TO 2\n30 NEXT\n65535 DATA \"A:B\",x\ty\n";
+    const uint8_t empty[] = {0,255,255};
+    uint8_t command[64], expected[256], exported[256];
+    unsigned command_size = tokenize_text("SAVE$ \"test\"+\".bas\"\n", command);
+    text_import(text, sizeof(text) - 1);
+    CHECK(!basic_error);
+    unsigned program_size = (memory[symbol("TOP")] |
+                             memory[symbol("TOP") + 1] << 8) - symbol("USER");
+    memcpy(expected, memory + symbol("USER"), program_size);
+
+    text_export_command(command, command_size, expected, program_size);
+    memory[symbol("LISTON")] = 6; /* no space and screen indentation */
+    memory[symbol("WIDTH")] = 8;  /* screen LIST would wrap */
+    short_limit = 3;
+    run();
+    CHECK(!basic_error && cpu.pc == stop_pc);
+    CHECK(!strcmp(opened_name, "test.bas"));
+    CHECK(file_size == sizeof(text) - 1 && !memcmp(file, text, file_size));
+    CHECK(!memcmp(memory + symbol("USER"), expected, program_size));
+    CHECK(memory[symbol("LISTON")] == 6 && memory[symbol("WIDTH")] == 8);
+    CHECK(!output_size && !native_open[2] && !memory[symbol("SAVE_CHANNEL")]);
+    CHECK(!invalid_buffer && close_attempts[2] == 1);
+    memcpy(exported, file, file_size);
+    text_import(exported, sizeof(text) - 1);
+    CHECK(!basic_error && !memcmp(memory + symbol("USER"), expected, program_size));
+
+    text_export_command(command, command_size, empty, sizeof(empty)); run();
+    CHECK(!basic_error && file_size == 0 && close_attempts[2] == 1);
+    text_export_command(command, command_size, expected, program_size);
+    fail_call = 2; run();
+    CHECK(basic_error == (128 | failure) && !opened);
+
+    for (unsigned abort = 0; abort < 2; abort++) {
+        text_export_command(command, command_size, expected, program_size);
+        if (abort) {
+            prepare_keyboard();
+            escape_after_reads = 2; /* abort after the first complete line */
+        } else {
+            fail_transfer = 2;
+        }
+        follow_basic_error = 1; stop_pc = symbol("CLOOP"); run();
+        CHECK(memory[symbol("ERR")] == (abort ? 17 : (128 | failure)));
+        CHECK(!native_open[2] && !memory[symbol("SAVE_CHANNEL")]);
+        CHECK(close_attempts[2] == 1);
+        CHECK(!memcmp(memory + symbol("USER"), expected, program_size));
+        CHECK(file_size == strlen("5 GOTO 65535\n"));
+    }
+
+    char boundary[256]; memset(boundary, 'A', sizeof(boundary));
+    memcpy(boundary, "10 REM ", 7); boundary[255] = '\n';
+    text_import(boundary, sizeof(boundary));
+    unsigned boundary_size = memory[symbol("USER")] + sizeof(empty);
+    uint8_t long_program[260];
+    memcpy(long_program, memory + symbol("USER"), boundary_size);
+    text_export_command(command, command_size, long_program, boundary_size); run();
+    CHECK(!basic_error && file_size == sizeof(boundary));
+    CHECK(!memcmp(file, boundary, sizeof(boundary)) && !invalid_buffer);
+    /* With a longer line number, this valid tokenized record now renders
+       past the LOAD$ source-line limit. Reject it without overflowing ACCS. */
+    long_program[1] = long_program[2] = 255;
+    text_export_command(command, command_size, long_program, boundary_size);
+    follow_basic_error = 1; stop_pc = symbol("CLOOP"); run();
+    CHECK(memory[symbol("ERR")] == 255 && !file_size);
+    CHECK(!native_open[2] && !memory[symbol("SAVE_CHANNEL")]);
+
+    const uint8_t invalid[][16] = {
+        {5,0,0,0xe0,10,0,255,255}, /* zero line number */
+        {4,10,0,10,0,255,255},     /* empty statement */
+        {5,20,0,0xe0,10,5,10,0,0xe0,10,0,255,255}, /* out of order */
+        {7,10,0,0xf4,32,1,10,0,255,255}, /* raw control byte */
+        {8,10,0,0xf1,'"',0x80,'"',10,0,255,255}, /* quoted high byte */
+        {7,10,0,0xe7,'A',0xf1,10,0,255,255}, /* crunched IF A PRINT */
+    };
+    for (unsigned i = 0; i < sizeof(invalid)/sizeof(*invalid); ++i) {
+        text_export_command(command, command_size, invalid[i], sizeof(*invalid));
+        follow_basic_error = 1; stop_pc = symbol("CLOOP"); run();
+        CHECK(memory[symbol("ERR")] == 255);
+        CHECK(!native_open[2] && !memory[symbol("SAVE_CHANNEL")]);
+        CHECK(strstr(output, "Program line ") != NULL);
+    }
+    const uint8_t corrupt[] = {5,10,0,0xe0,0,0,255,255};
+    text_export_command(command, command_size, corrupt, sizeof(corrupt));
+    stop_pc = symbol("NEW"); run();
+    CHECK(cpu.pc == stop_pc && !opened);
+
+    text_export_command(command, command_size, expected, program_size);
+    close_errors[2] = 6; run();
+    CHECK(basic_error == (128 | 6) && native_open[2]);
+    CHECK(!memory[symbol("SAVE_CHANNEL")]);
+    close_errors[2] = 0; invoke("OSCLEAN"); CHECK(!native_open[2]);
+
+    text_export_command(command, command_size, expected, program_size);
+    cpu.pc = symbol("Z_SAVE_TEXT"); cpu.iy++;
+    unsigned trap = symbol("ERRTRP");
+    memory[trap] = 0; memory[trap + 1] = 0xf3;
+    prepare_keyboard(); escape_after_reads = 2;
+    follow_basic_error = 1; stop_pc = symbol("XEQ"); run();
+    CHECK(cpu.pc == stop_pc && cpu.iy == 0xf300);
+    CHECK(memory[symbol("ERR")] == 17 && !memory[symbol("SAVE_CHANNEL")]);
+    CHECK(!native_open[2] && close_attempts[2] == 1);
+
+    command_size = tokenize_text("SAVE $A%\n", command);
+    text_export_command(command, command_size, expected, program_size);
+    unsigned avar = symbol("STAVAR") + 4;
+    memory[avar] = 0x80; memory[avar + 1] = 0xf2;
+    memcpy(memory + 0xf280, "plain.bbc\n", sizeof("plain.bbc\n"));
+    run();
+    CHECK(!basic_error && cpu.pc == stop_pc);
+    CHECK(!strcmp(opened_name, "plain.bbc") && file_size == program_size);
+    CHECK(!memcmp(file, expected, program_size));
+}
 static void test_time_and_inkey(void) {
     reset("Z_TIME_INIT"); run();
     CHECK(!basic_error); CHECK(memory[symbol("TIME_VALUE")]==0);
@@ -1467,6 +1592,7 @@ int main(int argc, char **argv) {
     test_mode9_drawing();
     test_graphics_examples();
     test_text_import();
+    test_text_export();
     test_time_and_inkey();
     test_errors();
     test_loads();

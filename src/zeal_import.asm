@@ -2,7 +2,7 @@
 ; ACCS holds one source line; the original lexer writes tokens to BUFFER.
 ; Program records always retain a valid end marker, even during an import.
         INCLUDE "zos_sys.asm"
-        PUBLIC Z_LOAD_TEXT, Z_IMPORT_TEXT, Z_TEXT_RESET
+        PUBLIC Z_LOAD_TEXT, Z_IMPORT_TEXT, Z_TEXT_RESET, Z_TEXT_SPACE
         EXTERN EXPRS, LEXAN2, LINNUM, LOADFAIL, CLEAR, WARM, ERROR, EXTERR
         EXTERN FILE_OPEN, FILE_CLOSE, SHOW_ERROR, SHOW_ERROR_NEG, OSBGET, LTRAP
         EXTERN ACCS, BUFFER, PAGE, TOP, TELL, PBCDL, CRLF
@@ -48,7 +48,7 @@ TEXT_NEXT:
         call LTRAP
         call TEXT_READ_LINE
         ld iy,ACCS
-        call TEXT_SPACE
+        call Z_TEXT_SPACE
         cp 10
         jr z,TEXT_NEXT          ; ignore blank lines
         sub '0'
@@ -66,7 +66,7 @@ TEXT_NEXT:
         jp c,TEXT_BAD
         jp z,TEXT_BAD           ; require strictly ascending, nonzero numbers
         ld (TEXT_PREVIOUS),hl
-        call TEXT_SPACE
+        call Z_TEXT_SPACE
         cp 10
         jp z,TEXT_BAD           ; a bare number is not an importable statement
         ld de,BUFFER
@@ -85,19 +85,19 @@ TEXT_FINISH:
         ld (TEXT_ACTIVE),a
         jp CLEAR
 
-TEXT_SPACE:
+Z_TEXT_SPACE:
         ld a,(iy)
         cp ' '
-        jr z,TEXT_SPACE_NEXT
+        jr z,Z_TEXT_SPACE_NEXT
         cp 9
         ret nz
-TEXT_SPACE_NEXT:
+Z_TEXT_SPACE_NEXT:
         inc iy
-        jr TEXT_SPACE
+        jr Z_TEXT_SPACE
 
 ; Stream a bounded line through OSBGET, reusing the existing syscall adapter.
 ; Accept LF, CRLF, CR and an unterminated final line. Keep tabs literal inside
-; statements, matching keyboard entry; TEXT_SPACE accepts tab indentation.
+; statements, matching keyboard entry; Z_TEXT_SPACE accepts tab indentation.
 TEXT_READ_LINE:
         ld hl,ACCS
         ld b,0

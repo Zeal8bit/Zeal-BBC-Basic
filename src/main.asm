@@ -24,6 +24,7 @@
         EXTERN	OSLOAD_SIZE
         EXTERN	OSLOAD
         EXTERN Z_LOAD_TEXT
+        EXTERN Z_SAVE_TEXT, Z_SAVE_CHAR, Z_SAVE_CLOSE, SAVE_CHANNEL
         EXTERN	OSSAVE
         EXTERN	OSBGET
         EXTERN	OSBPUT
@@ -69,6 +70,7 @@
         PUBLIC	FINDL
         PUBLIC	SETLIN
         PUBLIC	LIST
+        PUBLIC LISTBODY, SETTOP
         PUBLIC	DELETE
         PUBLIC	GETVAR
         PUBLIC	PUTVAR
@@ -1032,7 +1034,13 @@ LOAD:	CALL NXT
 ;
 ;SAVE filename
 ;
-SAVE:	CALL	SETTOP		;SET TOP
+SAVE:	CALL	NXT
+        CP	'$'
+        JR	NZ,SAVE_BINARY
+        LD	A,(IY-1)             ; XEQ already skipped spaces before '$'
+        CP	0CDH                 ; only adjacent SAVE$ selects text export
+        JP	Z,Z_SAVE_TEXT
+SAVE_BINARY: CALL	SETTOP		;SET TOP
         CALL	EXPRS		;FILENAME
         XOR A
         LD	(DE),A
@@ -1066,6 +1074,7 @@ EXTERR:	POP	HL
         LD	SP,(HIMEM)
         LD	(ERR),A
         PUSH AF
+        CALL Z_SAVE_CLOSE
         CALL D_RESET_SEQUENCE
         POP AF
         CALL	SETLIN
@@ -1327,7 +1336,7 @@ LISTIT:	PUSH	HL
         CALL	PBCD
         POP	BC
         POP	HL
-        LD	A,(HL)
+LISTBODY: LD	A,(HL)
         CP	NEXT
         CALL	Z,INDENT
         CP	UNTIL
@@ -1375,7 +1384,18 @@ PRLINO:	PUSH	HL
         POP	HL
         RET
 ;
-LOUT:	BIT	0,E
+LOUT:	CP	32
+        JR	NC,LOUT_TOKEN
+        PUSH	AF
+        LD	A,(SAVE_CHANNEL)
+        OR	A
+        JR	Z,LOUT_SCREEN
+        POP	AF
+        JR	OUTCHR               ; preserve tabs, reject other raw controls
+LOUT_SCREEN:
+        POP	AF
+LOUT_TOKEN:
+        BIT	0,E
         JR	NZ,OUTCHR
         CP	LINO
         JR	Z,PRLINO
@@ -1407,7 +1427,12 @@ IND4:	EXX
 ;
 CRLF:
         LD	A,LF
-OUTCHR:	CALL	OSWRCH
+OUTCHR:	PUSH	AF
+        LD	A,(SAVE_CHANNEL)
+        OR	A
+        JP	NZ,Z_SAVE_CHAR
+        POP	AF
+        CALL	OSWRCH
         SUB	LF
         JR	Z,CARRET
         RET	C		;NON-PRINTING
