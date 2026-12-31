@@ -506,6 +506,7 @@ static void test_escape(void) {
     reset("LTRAP"); prepare_keyboard(); keys[0] = 0xf0; key_size = 1;
     stop_pc = symbol("ESCAPE"); run();
     CHECK(cpu.pc == stop_pc); check_alternates();
+    invoke("LTRAP"); CHECK(cpu.pc == 0x3000);
     reset("LTRAP"); prepare_keyboard(); keys[0] = 0xfe; keys[1] = 0xf0; key_size = 2;
     stop_pc = symbol("ESCAPE"); run();
     CHECK(cpu.pc == 0x3000); CHECK(!memory[symbol("ESC_PENDING")]);
@@ -525,6 +526,7 @@ static void test_escape(void) {
     invoke("OSRDCH"); CHECK(cpu.a == 'a'); invoke("OSRDCH"); CHECK(cpu.a == 'b');
     reset("OSRDCH"); prepare_keyboard(); keys[0] = 0xf0; key_size = 1;
     stop_pc = symbol("ESCAPE"); run(); CHECK(cpu.pc == stop_pc); check_alternates();
+    keys[key_size++] = 'z'; invoke("OSRDCH"); CHECK(cpu.pc == 0x3000 && cpu.a == 'z');
     reset("LTRAP"); prepare_keyboard();
     memset(keys, 'x', 32); keys[32] = 0xf0; key_size = 33;
     stop_pc = symbol("ESCAPE");

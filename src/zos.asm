@@ -261,6 +261,10 @@ KEY_ESCAPE:
         pop hl
         pop de
         pop bc
+TAKE_ESCAPE:
+        ; Consume the event before handing control to a BASIC error trap.
+        xor a
+        ld (ESC_PENDING), a
         jp ESCAPE
 
 ; Mode changes preserve the interpreter's main register pairs.
@@ -969,7 +973,7 @@ LTRAP:
         pop hl
         pop de
         pop bc
-        jp nz, ESCAPE
+        jp nz, TAKE_ESCAPE
         ret
 
 ;TRAP - Service keyboard/interrupts every 20 statements or loop iterations.
